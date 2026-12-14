@@ -1,11 +1,15 @@
-# One-time setup for the resume kit on Windows 10/11. No admin rights needed.
-# Installs: Python 3.12 (per-user, via winget) if missing, Python packages
-# (pyyaml, python-docx, pypdf), and tectonic 0.17.0 (LaTeX engine, ~22 MB)
-# into .\bin, checked against its published SHA-256.
-# Run: double-click setup.cmd   (or: powershell -ExecutionPolicy Bypass -File setup-windows.ps1)
+# One-time setup for resume-kit on Windows 10/11. No admin rights needed
+# (except the Microsoft VC++ runtime, only if tectonic needs it).
+# Installs: Python 3.12 (per-user, winget) if missing; pyyaml, python-docx, pypdf;
+# tectonic 0.17.0 (LaTeX engine, ~22 MB, SHA-256 checked) into .\bin.
+# Writes bin\python.cmd pointing at the exact Python, so later steps work even
+# before Windows refreshes PATH.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $Kit = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Bin = Join-Path $Kit 'bin'
+New-Item -ItemType Directory -Force $Bin | Out-Null
 Set-Location $Kit
 
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
@@ -21,60 +25,76 @@ function Find-Python {
             if ($LASTEXITCODE -eq 0 -and $exe) { return $exe.Trim() }
         }
     }
+    # Fresh winget install: not on this window's PATH yet. Pick the newest 3.x.
     $guess = Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe" -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending | Select-Object -First 1
+        Sort-Object { if ($_.Directory.Name -match 'Python3(\d+)') { [int]$Matches[1] } else { 0 } } -Descending |
+        Select-Object -First 1
     if ($guess) { return $guess.FullName }
     return $null
 }
 $py = Find-Python
 if (-not $py) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-        throw 'Python is missing and winget is not available. Install Python 3.12 from https://www.python.org/downloads/windows/ (tick "Add to PATH"), then run setup again.'
+        throw 'Python is missing and winget is not available. Install Python 3.12 from https://www.python.org/downloads/windows/ (tick "Add to PATH"), then run start.cmd again.'
     }
     Write-Host 'Installing Python 3.12 for this user (winget)...'
-    winget install --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements
+    winget install --id Python.Python.3.12 --source winget --scope user --silent --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) { throw "winget could not install Python (exit $LASTEXITCODE)." }
     $py = Find-Python
-    if (-not $py) { throw 'Python installed, but this window cannot see it yet. Close this window and run setup.cmd again.' }
+    if (-not $py) { throw 'Python installed, but it cannot be found yet. Close this window and double-click start.cmd again.' }
 }
 Write-Host "Using $py"
 
 # ---- 2. Python packages ----
 Step 'Python packages'
-& $py -m pip install --user --quiet --disable-pip-version-check pyyaml python-docx pypdf
+$inVenv = (& $py -c 'import sys;print(int(sys.prefix != sys.base_prefix))').Trim()
+$pipArgs = @('-m', 'pip', 'install', '--quiet', '--disable-pip-version-check')
+if ($inVenv -ne '1') { $pipArgs += '--user' }
+$pipArgs += @('pyyaml', 'python-docx', 'pypdf')
+& $py @pipArgs
 if ($LASTEXITCODE) { throw 'pip install failed (check the internet connection).' }
 
 # ---- 3. tectonic (LaTeX engine) ----
 Step 'tectonic (LaTeX engine)'
 $Ver = '0.17.0'
 $File = "tectonic-$Ver-x86_64-pc-windows-msvc.zip"
-$Sha = 'f61ce51f0b0ade1015b7de7ef368541c5424e9756ecbd0d7af97d6d48030845f'   # same pin career-ops uses
+$Sha = 'f61ce51f0b0ade1015b7de7ef368541c5424e9756ecbd0d7af97d6d48030845f'   # official release asset
 $Url = "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40$Ver/$File"
-$Bin = Join-Path $Kit 'bin'
 $Exe = Join-Path $Bin 'tectonic.exe'
+if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+    Write-Warning "This PC is $env:PROCESSOR_ARCHITECTURE. tectonic is x64-only; it runs under emulation on Windows 11 ARM, not on Windows 10 ARM."
+}
 if (Test-Path $Exe) {
     Write-Host "Already installed: $Exe"
 } else {
-    if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { Write-Warning "This PC is $env:PROCESSOR_ARCHITECTURE; the x64 build runs under emulation on Windows on ARM." }
-    New-Item -ItemType Directory -Force $Bin | Out-Null
     $zip = Join-Path $env:TEMP $File
     Write-Host "Downloading $File (~22 MB) from the official tectonic GitHub release..."
     Invoke-WebRequest -Uri $Url -OutFile $zip -UseBasicParsing
     $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
     if ($got -ne $Sha) { Remove-Item $zip -Force; throw "Checksum mismatch for $File (got $got). Not installing." }
-    Expand-Archive -Path $zip -DestinationPath $Bin -Force
+    Expand-Archive -LiteralPath $zip -DestinationPath $Bin -Force
     Remove-Item $zip -Force
 }
 & $Exe --version
 if ($LASTEXITCODE) {
-    Write-Host 'tectonic did not start; installing the Microsoft Visual C++ runtime it needs...'
-    winget install --id Microsoft.VCRedist.2015+.x64 --silent --accept-package-agreements --accept-source-agreements
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        throw 'tectonic needs the Microsoft Visual C++ runtime: install https://aka.ms/vs/17/release/vc_redist.x64.exe, then run start.cmd again.'
+    }
+    Write-Host 'tectonic needs the Microsoft Visual C++ runtime (Windows may ask for permission)...'
+    winget install --id Microsoft.VCRedist.2015+.x64 --source winget --architecture x64 --silent --accept-package-agreements --accept-source-agreements
     & $Exe --version
     if ($LASTEXITCODE) { throw 'tectonic still does not start. Tell the person helping you.' }
 }
 
-# ---- 4. First build (downloads LaTeX packages once, then works offline) ----
+# ---- 4. Python shim (written last: start.cmd treats it as "setup done") ----
+Set-Content -Path (Join-Path $Bin 'python.cmd') -Encoding ASCII -Value "@echo off`r`n`"$py`" %*"
+
+# ---- 5. First build, only if the facts file is already in place ----
 Step 'First build'
-& $py (Join-Path $Kit 'make_resumes.py')
-if ($LASTEXITCODE) { throw 'The first build failed; see the messages above.' }
-Write-Host "`nSetup done. Your resumes are in: $(Join-Path $Kit 'me\resumes')" -ForegroundColor Green
-Write-Host 'Next time, double-click build.cmd to rebuild them.'
+if (Test-Path (Join-Path $Kit 'me\facts.yml')) {
+    & $py (Join-Path $Kit 'make_resumes.py')
+    if ($LASTEXITCODE) { throw 'The first build failed; see the messages above.' }
+    Write-Host "`nSetup done. Your resumes are in: $(Join-Path $Kit 'me\resumes')" -ForegroundColor Green
+} else {
+    Write-Host 'Setup done. No me\facts.yml yet, so no resumes were built.' -ForegroundColor Green
+}

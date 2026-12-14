@@ -27,26 +27,38 @@ CRED = F.get("credential_labels") or {}
 
 
 def fmt(d):
-    if d == "present":
+    """YYYY-MM / YYYY / present -> 'Mon YYYY' / 'YYYY' / 'Present'; blank stays blank."""
+    if d is None or str(d).strip() == "":
+        return ""
+    s = str(d).strip()
+    if s.lower() == "present":
         return "Present"
-    s = str(d)
-    if len(s) == 4:
+    if re.fullmatch(r"\d{4}", s):
         return s
-    y, m = s.split("-")[:2]
-    return f"{MON[int(m) - 1]} {y}"
+    m = re.match(r"^(\d{4})-(\d{1,2})", s)
+    if m and 1 <= int(m.group(2)) <= 12:
+        return f"{MON[int(m.group(2)) - 1]} {m.group(1)}"
+    return s
 
 
 def dates(j):
-    label = f" ({j['schedule_label']})" if j.get("schedule_label") else ""
-    return f"{fmt(j['start'])} – {fmt(j['end'])}{label}"
+    start, end = fmt(j.get("start")), fmt(j.get("end"))
+    span = f"{start} – {end}" if start and end else (start or end)
+    label_txt = f" ({j['schedule_label']})" if j.get("schedule_label") else ""
+    return f"{span}{label_txt}".strip()
 
 
 def employer(j):
-    return "" if j["employer"] == "Self-employed" else f" | {j['employer']}"
+    emp = j.get("employer")
+    return "" if not emp or emp == "Self-employed" else f" | {emp}"
 
 
 def clean(text):
-    return " ".join(str(text).split())
+    return "" if text is None else " ".join(str(text).split())
+
+
+def safe_name(s):
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", str(s)).strip("-")
 
 
 def label(key):
@@ -58,15 +70,15 @@ def label(key):
 def lane_sections(L):
     """Shared content model for both renderers: list of (heading, kind, items)."""
     secs = [("Professional Summary", "para", clean(L["summary"])),
-            ("Core Skills", "para", " | ".join(L["skills"])),
+            ("Core Skills", "para", " | ".join(L.get("skills") or [])),
             (L["experience_heading"], "jobs", [JOBS[j] for j in L["jobs"]])]
     if L.get("additional_jobs"):
         secs.append((L["additional_heading"], "jobs", [JOBS[j] for j in L["additional_jobs"]]))
     if L.get("credentials"):
         secs.append((L["credentials_heading"], "bullets", [label(k) for k in L["credentials"]]))
-    secs.append(("Education", "bullets", [label(k) for k in L["education"]]))
+    secs.append(("Education", "bullets", [label(k) for k in (L.get("education") or [])]))
     secs.append(("Languages", "para",
-                 ", ".join(f"{x['language']} ({x['level'].lower()})" for x in F["languages"])))
+                 ", ".join(f"{x['language']} ({x['level'].lower()})" for x in (F.get("languages") or []))))
     return secs
 
 
@@ -84,17 +96,20 @@ def render_tex(L):
     b = [rf"{{\fontsize{{20}}{{24}}\selectfont\bfseries {esc(c['full_name'])}}}\par\vspace{{2pt}}",
          rf"{{\large\bfseries\color[gray]{{0.3}} {esc(L['headline'])}}}\par\vspace{{2pt}}",
          rf"{esc(c['city'])}, {esc(c['state'])} {esc(c['zip'])} | {esc(c['phone'])} | "
-         rf"\href{{mailto:{c['email']}}}{{{esc(c['email'])}}}\par"]
+         rf"{esc(c['email'])}\par"]
     for head, kind, items in lane_sections(L):
         b.append(rf"\section*{{{esc(head)}}}")
         if kind == "para":
             b.append(esc(items) + r"\par")
         elif kind == "bullets":
-            b.append(r"\begin{itemize}" + "".join(rf"\item {esc(i)}" for i in items) + r"\end{itemize}")
+            if items:
+                b.append(r"\begin{itemize}" + "".join(rf"\item {esc(i)}" for i in items) + r"\end{itemize}")
         else:
             for j in items:
-                b.append(rf"\job{{{esc(j['title'])}}}{{{esc(employer(j))}}}{{{esc(dates(j))}}}")
-                b.append(r"\begin{itemize}" + "".join(rf"\item {esc(d)}" for d in j["duties"]) + r"\end{itemize}")
+                b.append(rf"\job{{{esc(j.get('title') or '')}}}{{{esc(employer(j))}}}{{{esc(dates(j))}}}")
+                duties = j.get("duties") or []
+                if duties:
+                    b.append(r"\begin{itemize}" + "".join(rf"\item {esc(d)}" for d in duties) + r"\end{itemize}")
     tpl = (KIT / "templates" / "resume.tex").read_text(encoding="utf-8")
     return (tpl.replace("%%BODY%%", "\n".join(b))
                .replace("%%NAME%%", esc(c["full_name"]))
@@ -159,9 +174,9 @@ def render_docx(L, path):
             for j in items:
                 p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(5)
                 p.paragraph_format.tab_stops.add_tab_stop(width, WD_TAB_ALIGNMENT.RIGHT)
-                p.add_run(j["title"]).bold = True
+                p.add_run(j.get("title") or "").bold = True
                 p.add_run(f"{employer(j)}\t{dates(j)}")
-                for d in j["duties"]:
+                for d in (j.get("duties") or []):
                     doc.add_paragraph(d, style="List Bullet")
     cp = doc.core_properties; cp.author = c["full_name"]; cp.title = f"{c['full_name']} Resume - {L['headline']}"
     doc.save(str(path))
@@ -178,13 +193,13 @@ def main():
     problems = []
     for key, L in F["lanes"].items():
         c = F["contact"]
-        label = L.get("file_label") or key.replace("_", "-").title()
-        base = f"{c['first_name']}-{c['last_name']}-Resume-{label}".replace(" ", "-")
+        file_label = L.get("file_label") or key.replace("_", "-").title()
+        base = safe_name(f"{c['first_name']}-{c['last_name']}-Resume-{file_label}")
         tex = tex_dir / f"{base}.tex"
         tex.write_text(render_tex(L), encoding="utf-8")
         if tectonic:
             r = subprocess.run([tectonic, "--chatter", "minimal", "--outdir", str(OUT), str(tex)],
-                               capture_output=True, text=True)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace")
             if r.returncode:
                 problems.append(f"{base}.pdf failed:\n{r.stderr[-1500:]}")
             else:

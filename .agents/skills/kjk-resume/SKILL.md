@@ -11,22 +11,22 @@ The user's resumes are built from one file, `me/facts.yml`. You change facts the
 - Facts come only from the user's own answers in this chat or from `me/facts.yml`. Never invent a job, duty, date, number, license, tool, employer, or skill. If the user does not know, leave it `null`.
 - Ask a question plainly. Do not suggest a likely answer ("probably 2022, right?"). A guess the user agrees to is worse than a blank.
 - Each answer has four valid outcomes: the user confirms it, the user corrects it, it should not be on the resume, or "I don't know". For "I don't know", leave the field `null` and add `# user: doesn't know (YYYY-MM-DD)` next to it. Do not ask again in the same session.
-- Never print license numbers, card numbers, a PTIN, an SSN, a date of birth, or a street address on a resume. Numbers go only in `me/facts.yml` for application forms.
+- Never print license numbers, card numbers, a PTIN, or a street address on a resume; those numbers go only in `me/facts.yml` for application forms. Never ask for or store an SSN, date of birth, bank or card number, or password at all.
 - Wording may get stronger. Facts may not grow. "Assisted with residential electrical work" can become "Supported residential electrical installations", but it may not become "Led" or gain a number.
 - Keep every resume to one page. If a rebuild warns that one runs over, shorten the wording, not the facts, and ask the user before dropping a job.
-- `me/` is private. Never upload it, paste it into a website, or commit it to git.
+- `me/` is private. Never upload it, paste it into a website, or commit it to git. No web browsing or form filling in this session (see `AGENTS.md`).
 </rules>
 
-## A. First-time setup (Windows)
+## A. Get the user's `me` folder in place
 
-1. Check that `me\facts.yml` exists. The repo never contains it: the user got their `me` folder (or a zip of it) separately, for example by email or Google Drive.
-   - If they have it, ask where it is and copy it into this folder as `me\` (it should contain `facts.yml` and usually `questions.md`). Check that `me/` is listed in `.gitignore`.
-   - If they have none, copy `examples\facts.example.yml` to `me\facts.yml` and fill it in with them from their old resume, following the rules above.
-2. Check whether `bin\tectonic.exe` exists. If it does, skip to step 4.
-3. Tell the user in one line what is about to happen: "Setting up: installing Python (if missing) and tectonic, a small LaTeX program (about 22 MB, from its official GitHub page). About 5 minutes." Then run:
-   `powershell -NoProfile -ExecutionPolicy Bypass -File setup-windows.ps1`
-   This session usually runs with permission prompts off (`start.cmd`), so no approval is needed. Install nothing beyond this script (see `AGENTS.md`). If the script says Python can't be seen yet, close agy, then ask the user to double-click `start.cmd` again.
-4. Run `py -3 make_resumes.py`. You should see one PDF line and one DOCX line per lane, each PDF "(1 page)". The files are in `me\resumes\`.
+`start.cmd` has already run setup (Python, packages, tectonic) before you started. Check with `Test-Path bin\python.cmd`. If it is missing, ask the user to close this window and double-click `start.cmd` again.
+
+1. If `me\facts.yml` exists, skip to step 4.
+2. Look for the user's `me` folder. It came separately, by email or Google Drive, and is never in the repo. Check `$env:USERPROFILE\Downloads` and `$env:USERPROFILE\Desktop` for `me.zip` or any `*me*.zip`, and for a folder containing `facts.yml`. Tell the user what you found, and ask before using it. If you find nothing, ask where they saved it.
+3. Copy it in (rule exception in `AGENTS.md`). For a zip: `Expand-Archive -LiteralPath <zip> -DestinationPath $env:TEMP\me-import -Force`, then find `facts.yml` under it (it may be nested, like `me\me\facts.yml`) and copy that folder's contents into `.\me\`. Never edit or delete the original.
+   - No folder at all? Copy `examples\facts.example.yml` to `me\facts.yml` and fill it in with the user from their old resume, following the rules above.
+4. Build: `bin\python.cmd make_resumes.py`. You should see one PDF line and one DOCX line per lane, each PDF "(1 page)".
+5. Open one PDF for them: `Start-Process "me\resumes\<file>.pdf"`.
 
 ## B. Answer the open questions
 
@@ -54,16 +54,16 @@ After each round:
 
 ## C. Rebuild
 
-Run `py -3 make_resumes.py` (or double-click `build.cmd`). Check:
+Run `bin\python.cmd make_resumes.py` (or double-click `build.cmd`). Check:
 
 - Every PDF says "(1 page)" and nothing says WARNING.
-- Open one PDF with the user and ask them to read it once.
+- Open one PDF with `Start-Process` and ask the user to read it once.
 
 Tell them which file to upload for which job: each lane has its own file in `me/resumes/`, named `First-Last-Resume-<Lane>.pdf`. Upload the DOCX only when a site asks for Word.
 
 ## D. If something breaks
 
-- `tectonic not found`: run setup (A.3).
+- `tectonic not found` or no `bin\python.cmd`: ask the user to close this window and double-click `start.cmd` again (it reruns setup).
 - The first build fails with a download error: tectonic downloads LaTeX packages the first time. Check the internet connection and run it again.
-- `Missing PyYAML` or `python-docx not installed`: run `py -3 -m pip install --user pyyaml python-docx pypdf`.
+- `Missing PyYAML` or `python-docx not installed`: same as above; setup installs them.
 - A YAML error after an edit: you broke `me/facts.yml` indentation. Fix it. Text with a colon needs quotes.
