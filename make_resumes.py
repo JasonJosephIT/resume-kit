@@ -21,7 +21,33 @@ if not FACTS.exists():
     sys.exit(f"No facts file at {FACTS}. Copy examples/facts.example.yml to me/facts.yml first.")
 OUT = FACTS.parent / "resumes"
 F = yaml.safe_load(FACTS.read_text(encoding="utf-8"))
-JOBS = {j["id"]: j for j in F["jobs"]}
+JOBS = {j["id"]: j for j in (F.get("jobs") or []) if j and j.get("id")}
+
+
+def txt(v):
+    """Printable text; None/null becomes empty, never the word 'None'."""
+    return "" if v is None else str(v).strip()
+
+
+C = {k: txt(v) for k, v in (F.get("contact") or {}).items()}
+for _k in ("full_name", "first_name", "last_name", "city", "state", "zip", "phone", "email"):
+    C.setdefault(_k, "")
+if not C["full_name"]:
+    C["full_name"] = " ".join(x for x in (C["first_name"], C["last_name"]) if x)
+
+
+def contact_line():
+    place = ", ".join(x for x in (C["city"], f"{C['state']} {C['zip']}".strip()) if x)
+    return " | ".join(x for x in (place, C["phone"], C["email"]) if x)
+
+
+def job_list(ids):
+    out = []
+    for jid in ids or []:
+        if jid not in JOBS:
+            sys.exit(f"facts.yml: lane lists job '{jid}', but no job has that id.")
+        out.append(JOBS[jid])
+    return out
 MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 CRED = F.get("credential_labels") or {}
 
@@ -62,23 +88,30 @@ def safe_name(s):
 
 
 def label(key):
-    if key not in CRED:
+    if not txt(CRED.get(key)):
         sys.exit(f"facts.yml: add '{key}' under credential_labels (the wording to print).")
-    return CRED[key]
+    return txt(CRED[key])
 
 
 def lane_sections(L):
     """Shared content model for both renderers: list of (heading, kind, items)."""
-    secs = [("Professional Summary", "para", clean(L["summary"])),
-            ("Core Skills", "para", " | ".join(L.get("skills") or [])),
-            (L["experience_heading"], "jobs", [JOBS[j] for j in L["jobs"]])]
+    secs = [("Professional Summary", "para", clean(L.get("summary"))),
+            ("Core Skills", "para", " | ".join(txt(x) for x in (L.get("skills") or []) if txt(x))),
+            (txt(L.get("experience_heading")) or "Experience", "jobs", job_list(L.get("jobs")))]
     if L.get("additional_jobs"):
-        secs.append((L["additional_heading"], "jobs", [JOBS[j] for j in L["additional_jobs"]]))
+        secs.append((txt(L.get("additional_heading")) or "Additional Experience", "jobs", job_list(L["additional_jobs"])))
     if L.get("credentials"):
-        secs.append((L["credentials_heading"], "bullets", [label(k) for k in L["credentials"]]))
+        secs.append((txt(L.get("credentials_heading")) or "Licenses and Training", "bullets", [label(k) for k in L["credentials"]]))
     secs.append(("Education", "bullets", [label(k) for k in (L.get("education") or [])]))
-    secs.append(("Languages", "para",
-                 ", ".join(f"{x['language']} ({x['level'].lower()})" for x in (F.get("languages") or []))))
+    langs = []
+    for x in F.get("languages") or []:
+        name = txt((x or {}).get("language"))
+        if name:
+            lvl = txt(x.get("level")).lower()
+            langs.append(f"{name} ({lvl})" if lvl else name)
+    secs.append(("Languages", "para", ", ".join(langs)))
+    # Drop empty paragraph/list sections (e.g. no skills yet) so no bare headings print.
+    secs = [sec for sec in secs if sec[2]]
     return secs
 
 
@@ -92,11 +125,12 @@ def esc(s):
 
 
 def render_tex(L):
-    c = F["contact"]
-    b = [rf"{{\fontsize{{20}}{{24}}\selectfont\bfseries {esc(c['full_name'])}}}\par\vspace{{2pt}}",
-         rf"{{\large\bfseries\color[gray]{{0.3}} {esc(L['headline'])}}}\par\vspace{{2pt}}",
-         rf"{esc(c['city'])}, {esc(c['state'])} {esc(c['zip'])} | {esc(c['phone'])} | "
-         rf"{esc(c['email'])}\par"]
+    c = C
+    b = [rf"{{\fontsize{{20}}{{24}}\selectfont\bfseries {esc(c['full_name'])}}}\par\vspace{{2pt}}"]
+    if txt(L.get("headline")):
+        b.append(rf"{{\large\bfseries\color[gray]{{0.3}} {esc(txt(L['headline']))}}}\par\vspace{{2pt}}")
+    if contact_line():
+        b.append(esc(contact_line()) + r"\par")
     for head, kind, items in lane_sections(L):
         b.append(rf"\section*{{{esc(head)}}}")
         if kind == "para":
@@ -113,7 +147,7 @@ def render_tex(L):
     tpl = (KIT / "templates" / "resume.tex").read_text(encoding="utf-8")
     return (tpl.replace("%%BODY%%", "\n".join(b))
                .replace("%%NAME%%", esc(c["full_name"]))
-               .replace("%%TITLE%%", esc(f"{c['full_name']} Resume - {L['headline']}")))
+               .replace("%%TITLE%%", esc(f"{c['full_name']} Resume - {txt(L.get('headline'))}")))
 
 
 def find_tectonic():
@@ -158,11 +192,11 @@ def render_docx(L, path):
             e.set(qn("w:" + k), v)
         bd.append(e); pPr.append(bd)
 
-    c = F["contact"]
+    c = C
     r = doc.add_paragraph().add_run(c["full_name"]); r.bold = True; r.font.size = Pt(18)
-    r = doc.add_paragraph().add_run(L["headline"]); r.bold = True; r.font.size = Pt(11.5)
+    r = doc.add_paragraph().add_run(txt(L.get("headline"))); r.bold = True; r.font.size = Pt(11.5)
     r.font.color.rgb = RGBColor(0x44, 0x44, 0x44)
-    doc.add_paragraph(f"{c['city']}, {c['state']} {c['zip']} | {c['phone']} | {c['email']}")
+    doc.add_paragraph(contact_line())
     for head, kind, items in lane_sections(L):
         heading(head)
         if kind == "para":
@@ -178,7 +212,7 @@ def render_docx(L, path):
                 p.add_run(f"{employer(j)}\t{dates(j)}")
                 for d in (j.get("duties") or []):
                     doc.add_paragraph(d, style="List Bullet")
-    cp = doc.core_properties; cp.author = c["full_name"]; cp.title = f"{c['full_name']} Resume - {L['headline']}"
+    cp = doc.core_properties; cp.author = c["full_name"]; cp.title = f"{c['full_name']} Resume - {txt(L.get('headline'))}"
     doc.save(str(path))
 
 
@@ -191,10 +225,11 @@ def main():
     except ImportError:
         have_docx = False
     problems = []
-    for key, L in F["lanes"].items():
-        c = F["contact"]
+    for key, L in (F.get("lanes") or {}).items():
+        L = L or {}
+        c = C
         file_label = L.get("file_label") or key.replace("_", "-").title()
-        base = safe_name(f"{c['first_name']}-{c['last_name']}-Resume-{file_label}")
+        base = safe_name(f"{c['first_name'] or 'My'}-{c['last_name'] or 'Resume'}-Resume-{file_label}")
         tex = tex_dir / f"{base}.tex"
         tex.write_text(render_tex(L), encoding="utf-8")
         if tectonic:

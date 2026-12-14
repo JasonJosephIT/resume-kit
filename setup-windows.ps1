@@ -17,12 +17,15 @@ function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
 # ---- 1. Python ----
 Step 'Python'
 function Find-Python {
+    # Native stderr must not abort setup under 'Stop' in Windows PowerShell 5.1.
+    $ErrorActionPreference = 'Continue'
+    $probe = 'import sys; assert sys.version_info >= (3, 8); print(sys.executable)'
     foreach ($c in @('py', 'python')) {
         $cmd = Get-Command $c -ErrorAction SilentlyContinue
         if ($cmd -and $cmd.Source -notlike '*WindowsApps*') {
-            $pyArgs = if ($c -eq 'py') { @('-3', '-c', 'import sys;print(sys.executable)') } else { @('-c', 'import sys;print(sys.executable)') }
-            $exe = & $c @pyArgs 2>$null
-            if ($LASTEXITCODE -eq 0 -and $exe) { return $exe.Trim() }
+            $pyArgs = if ($c -eq 'py') { @('-3', '-c', $probe) } else { @('-c', $probe) }
+            $out = & $c @pyArgs 2>$null
+            if ($LASTEXITCODE -eq 0 -and $out) { return ($out | Select-Object -Last 1).ToString().Trim() }
         }
     }
     # Fresh winget install: not on this window's PATH yet. Pick the newest 3.x.
@@ -87,7 +90,8 @@ if ($LASTEXITCODE) {
 }
 
 # ---- 4. Python shim (written last: start.cmd treats it as "setup done") ----
-Set-Content -Path (Join-Path $Bin 'python.cmd') -Encoding ASCII -Value "@echo off`r`n`"$py`" %*"
+# UTF-8 without BOM so a non-ASCII user name survives; cmd switches to UTF-8 first.
+[IO.File]::WriteAllText((Join-Path $Bin 'python.cmd'), "@echo off`r`nchcp 65001 >nul`r`nset PYTHONUTF8=1`r`n`"$py`" %*`r`n", (New-Object System.Text.UTF8Encoding($false)))
 
 # ---- 5. First build, only if the facts file is already in place ----
 Step 'First build'

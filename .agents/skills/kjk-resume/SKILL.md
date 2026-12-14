@@ -23,7 +23,7 @@ The user's resumes are built from one file, `me/facts.yml`. You change facts the
 
 1. If `me\facts.yml` exists, skip to step 4.
 2. Look for the user's `me` folder. It came separately, by email or Google Drive, and is never in the repo. Check `$env:USERPROFILE\Downloads` and `$env:USERPROFILE\Desktop` for `me.zip` or any `*me*.zip`, and for a folder containing `facts.yml`. Tell the user what you found, and ask before using it. If you find nothing, ask where they saved it.
-3. Copy it in (rule exception in `AGENTS.md`). For a zip: `Expand-Archive -LiteralPath <zip> -DestinationPath $env:TEMP\me-import -Force`, then find `facts.yml` under it (it may be nested, like `me\me\facts.yml`) and copy that folder's contents into `.\me\`. Never edit or delete the original.
+3. Copy it in (rule exception in `AGENTS.md`). For a zip: `Expand-Archive -LiteralPath <zip> -DestinationPath .\me\_import -Force`, find `facts.yml` under it (it may be nested, like `me\me\facts.yml`), copy that folder's contents into `.\me\`, then delete the import folder right away: `Remove-Item .\me\_import -Recurse -Force`. Never extract to `%TEMP%` or anywhere outside this folder. Never edit or delete the original zip.
    - No folder at all? Copy `examples\facts.example.yml` to `me\facts.yml` and fill it in with the user from their old resume, following the rules above.
 4. Build: `bin\python.cmd make_resumes.py`. You should see one PDF line and one DOCX line per lane, each PDF "(1 page)".
 5. Open one PDF for them: `Start-Process "me\resumes\<file>.pdf"`.
@@ -63,7 +63,7 @@ Tell them which file to upload for which job: each lane has its own file in `me/
 
 ## D. If something breaks
 
-- `tectonic not found` or no `bin\python.cmd`: ask the user to close this window and double-click `start.cmd` again (it reruns setup).
+- `tectonic not found` or no `bin\python.cmd`: ask the user to close this window and double-click `start.cmd` again (it reruns setup when either is missing).
 - The first build fails with a download error: tectonic downloads LaTeX packages the first time. Check the internet connection and run it again.
-- `Missing PyYAML` or `python-docx not installed`: same as above; setup installs them.
+- `Missing PyYAML` or `python-docx not installed`: ask the user to double-click `setup.cmd`, then `start.cmd` again.
 - A YAML error after an edit: you broke `me/facts.yml` indentation. Fix it. Text with a colon needs quotes.

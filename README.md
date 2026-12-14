@@ -10,7 +10,7 @@ Your personal data never goes in this repo. It lives in a `me` folder on your PC
 
 > Install resume-kit from https://github.com/JasonJosephIT/resume-kit by following its README.
 
-**Instructions for the agent doing the install:** run this one PowerShell command, then tell the user to continue in the new window called **resume-kit** that it opens. Don't set anything else up in your own session.
+The install is this one PowerShell command. It downloads the kit to `C:\Users\<you>\resume-kit` and opens a new window called **resume-kit**, where setup continues. (An agent installing this for the user: run it, then tell the user to continue in that window.)
 
 ```powershell
 irm https://raw.githubusercontent.com/JasonJosephIT/resume-kit/main/install.ps1 | iex
