@@ -31,6 +31,7 @@ Your resumes are in `C:\Users\<you>\resume-kit\me\resumes\`, named `First-Last-R
 
 - Something changed ("my license expires in 2028"): double-click `start.cmd` and say so. It updates `me\facts.yml` and rebuilds.
 - Rebuild without agy: double-click `build.cmd`.
+- Find jobs: in the resume-kit window, say "find me jobs". It searches job boards for each resume type with Tavily (needs a Tavily API key in `me\.env`; each search costs 1 credit, capped at 20 per run) and writes `me\jobs\shortlist.md`.
 - Applying for jobs with agy's help: use a normal agy session, not the resume-kit window.
 
 Windows hides file extensions by default, so `start.cmd` may show as just `start`.
@@ -47,12 +48,14 @@ Windows hides file extensions by default, so `start.cmd` may show as just `start
 | `start.cmd` | Runs setup once, then opens agy for the resume session |
 | `setup-windows.ps1` / `setup.cmd` | One-time install: Python (per-user), packages, tectonic 0.17.0 (checksum-verified) into `bin\` |
 | `build.cmd` / `make_resumes.py` | Build all resumes from `me\facts.yml` |
+| `search_jobs.py` | Tavily job search per lane, credit-capped, writes `me\jobs\shortlist.md` |
+| `.agents/skills/kjk-search/SKILL.md` | How the agent saves your Tavily key and runs the job search |
 | `templates/resume.tex` | PDF layout: one column, no tables or images, no hyphenation |
 | `AGENTS.md` | Rules the agent must follow |
 | `.agents/skills/kjk-resume/SKILL.md` | How the agent finds your `me` folder, asks questions, and rebuilds |
 | `examples/facts.example.yml` | Made-up example of the facts format |
 
-Not in git: `me\` (your facts, questions, resumes) and `bin\` (tectonic, Python pointer).
+Not in git: `me\` (your facts, questions, resumes, job shortlist, Tavily key in `me\.env`) and `bin\` (tectonic, Python pointer).
 
 ## Mac or Linux
 
