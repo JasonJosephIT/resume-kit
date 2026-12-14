@@ -7,6 +7,9 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+# Python and PowerShell must agree on UTF-8, or a non-ASCII user name breaks the Python path.
+$env:PYTHONUTF8 = '1'
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 $Kit = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Bin = Join-Path $Kit 'bin'
 New-Item -ItemType Directory -Force $Bin | Out-Null
