@@ -1,0 +1,62 @@
+# Example profile (a made-up person). Copy to me/facts.yml and replace
+# everything with real facts. null = unknown; leave it null until answered.
+schema_version: 1
+
+contact:
+  full_name: Alex Example
+  first_name: Alex
+  last_name: Example
+  city: Orlando
+  state: FL
+  zip: "32801"
+  phone: "(555) 555-0100"
+  email: alex@example.com
+
+languages:
+  - language: English
+    level: Fluent
+
+# Wording printed on the resume for each credential key used in lanes.
+# Never put license, card or tax ID numbers here.
+credential_labels:
+  sample_cert: "Sample Trade School: Certificate"
+  sample_license: Sample License
+  sample_hs: "Sample High School: High School Diploma"
+
+jobs:
+  - id: job_a
+    title: Warehouse Associate
+    employer: Sample Logistics
+    start: 2023-04          # YYYY-MM, or YYYY when only the year is known
+    end: present
+    duties:
+      - Loaded and unloaded trucks and kept the dock area organized.
+    duties_original:
+      - "Loaded and unloaded trucks and kept the dock organized."
+  - id: job_b
+    title: Cashier
+    employer: Sample Market
+    start: 2021
+    end: 2023-03
+    schedule_label: Part-time   # optional: Part-time, Seasonal
+    duties:
+      - Operated the cash register and helped customers find items.
+    duties_original:
+      - "Ran the register and helped customers."
+
+# One resume per lane. file_label sets the file name: First-Last-Resume-<file_label>.pdf
+lanes:
+  operations:
+    file_label: Operations
+    headline: Warehouse and Operations
+    summary: >-
+      Reliable worker with warehouse and retail experience. (Write only what the
+      facts above support.)
+    skills: [Loading and unloading, Customer service, Cash register operation]
+    experience_heading: Experience
+    jobs: [job_a, job_b]
+    additional_heading: null
+    additional_jobs: []
+    credentials_heading: License
+    credentials: [sample_license]
+    education: [sample_cert, sample_hs]

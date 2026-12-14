@@ -1,0 +1,26 @@
+% Resume template: single column, ATS-safe (real text, no tables,
+% no columns, no images). make_resumes.py fills in the body and compiles
+% with tectonic (XeTeX). Fonts are TeX Gyre Heros, shipped in tectonic's bundle.
+\documentclass[letterpaper,10pt]{article}
+\usepackage[top=0.55in,bottom=0.55in,left=0.7in,right=0.7in]{geometry}
+\usepackage{fontspec}
+\setmainfont{texgyreheros}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+  ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdfauthor={%%NAME%%}, pdftitle={%%TITLE%%}}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\linespread{1.05}
+% No hyphenation: a split word ("se- curity") can hide a keyword from an ATS.
+\hyphenpenalty=10000 \exhyphenpenalty=10000 \raggedright
+\titleformat{\section}{\color[gray]{0.13}\bfseries\large}{}{0pt}{\MakeUppercase}[\vspace{-6pt}\rule{\linewidth}{0.5pt}]
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+\setlist[itemize]{leftmargin=1.3em,itemsep=0.5pt,topsep=1pt,parsep=0pt,label=\textbullet}
+\newcommand{\job}[3]{\vspace{4pt}\textbf{#1}#2\hfill #3\par}
+\begin{document}
+%%BODY%%
+\end{document}
