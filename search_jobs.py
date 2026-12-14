@@ -59,7 +59,7 @@ TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|msclkid|refid|trackingid|position|
 STOPWORDS = {"jobs", "job", "and", "or", "the", "of", "in", "a", "an", "for", "with", "bilingual"}
 DEFAULT_EXCLUDE = ["engineer", "director", "manager", "vice president", "avp", "attorney", "physician"]
 # Control, zero-width, bidi-override and tag characters: never written to the shortlist.
-UNSAFE = re.compile("[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿\U000e0000-\U000e007f]")
+UNSAFE = re.compile("[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]")
 
 
 # ---------------- helpers ----------------
@@ -326,10 +326,11 @@ def main():
              "(Indeed, LinkedIn, ...) on the employer's own site before applying.", ""]
     for lane, items in found.items():
         L = as_dict(lanes.get(lane))
-        label = str(L.get("file_label") or lane).strip()
+        label = L.get("file_label") or lane.replace("_", "-").title()
+        resume = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{first or 'My'}-{last or 'Resume'}-Resume-{label}").strip("-")
         rows = sorted(items.values(), key=lambda x: (not x["new"], x["aggregator"], -x["score"]))
         lines += [f"## {safe_text(L.get('headline') or lane, 80)}", "",
-                  f"Resume to upload: `me\\resumes\\{first}-{last}-Resume-{label}.pdf`", ""]
+                  f"Resume to upload: `me\\resumes\\{resume}.pdf`", ""]
         if not rows:
             lines += ["No results this run.", ""]
             continue
