@@ -6,6 +6,7 @@ rem 1) One-time setup (Python, packages, tectonic). Reruns if anything is missin
 set NEED_SETUP=
 if not exist "%~dp0bin\python.cmd" set NEED_SETUP=1
 if not exist "%~dp0bin\tectonic.exe" set NEED_SETUP=1
+if not defined NEED_SETUP call "%~dp0bin\python.cmd" -c "import openpyxl" >nul 2>&1 || set NEED_SETUP=1
 if defined NEED_SETUP (
   powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup-windows.ps1"
   if errorlevel 1 (

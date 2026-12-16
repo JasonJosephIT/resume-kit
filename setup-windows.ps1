@@ -1,6 +1,6 @@
 # One-time setup for resume-kit on Windows 10/11. No admin rights needed
 # (except the Microsoft VC++ runtime, only if tectonic needs it).
-# Installs: Python 3.12 (per-user, winget) if missing; pyyaml, python-docx, pypdf;
+# Installs: Python 3.12 (per-user, winget) if missing; pyyaml, python-docx, pypdf, openpyxl;
 # tectonic 0.17.0 (LaTeX engine, ~22 MB, SHA-256 checked) into .\bin.
 # Writes bin\python.cmd pointing at the exact Python, so later steps work even
 # before Windows refreshes PATH.
@@ -56,7 +56,7 @@ Step 'Python packages'
 $inVenv = (& $py -c 'import sys;print(int(sys.prefix != sys.base_prefix))').Trim()
 $pipArgs = @('-m', 'pip', 'install', '--quiet', '--disable-pip-version-check')
 if ($inVenv -ne '1') { $pipArgs += '--user' }
-$pipArgs += @('pyyaml', 'python-docx', 'pypdf')
+$pipArgs += @('pyyaml', 'python-docx', 'pypdf', 'openpyxl')
 & $py @pipArgs
 if ($LASTEXITCODE) { throw 'pip install failed (check the internet connection).' }
 

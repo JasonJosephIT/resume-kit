@@ -1,4 +1,5 @@
 """Find job postings per lane with Tavily and write me/jobs/shortlist.md.
+New postings also go to me/jobs/inbox/ and onto the job board (job_board.py).
 
 Key: TAVILY_API_KEY from me/.env first, then the environment, then .env.
 Never commit it; me/ and .env are gitignored.
@@ -355,6 +356,22 @@ def main():
                     f.write(f"{x['url']}\t{today}\t{lane}\n")
 
     total = sum(len(v) for v in found.values())
+    leads = [{"lane": lane, "title": x["title"], "url": x["url"], "source": "tavily",
+              "status": "unverified" if x["aggregator"] else ""}
+             for lane, items in found.items() for x in items.values()]
+    if leads:  # the job board imports this on its next sync
+        inbox = JOBS_DIR / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        (inbox / f"tavily-{stamp}.json").write_text(json.dumps({"leads": leads}, ensure_ascii=False, indent=1), encoding="utf-8")
+        try:
+            import job_board
+            job_board.main(["sync"])
+        except SystemExit as e:
+            if e.code:
+                print(f"WARNING: job board not updated: {e.code}. The leads wait in me/jobs/inbox/.")
+        except Exception as e:
+            print(f"WARNING: job board not updated ({type(e).__name__}). The leads wait in me/jobs/inbox/.")
     print(f"Wrote me/jobs/shortlist.md: {total} postings ({len(written)} new). "
           f"Searches run: {ran}. Credits used: {used:g} of {cap}.")
     for e in errors:
